@@ -215,28 +215,33 @@
 
     <div class="grid2">
       <div>
-        <label>透明背景抠图（画贴纸/Logo 很实用）</label>
+        <label>智能抠图（自动去背景，不伤人物内部高光）</label>
         <select id="cutoutMode" onchange="renderArtPreview()">
+          <option value="auto">✨ 智能自动抠图（边缘识别去背景 · 推荐）</option>
+          <option value="white">全局抠除纯白背景</option>
+          <option value="black">全局抠除纯黑背景</option>
           <option value="none">不抠图（保留原图透明通道）</option>
-          <option value="white">自动抠除纯白背景</option>
-          <option value="black">自动抠除纯黑背景</option>
         </select>
       </div>
       <div>
-        <label>图案宽度尺寸：<span id="sizeVal">1.2</span> 米 | 旋转：<span id="angleVal">0</span>°</label>
+        <label>抠图容差：<span id="tolVal">38</span> | 色彩鲜艳度：<span id="satVal">115</span>%</label>
         <div class="row">
-          <input id="artSize" type="range" min="0.3" max="3.5" step="0.1" value="1.2" oninput="document.getElementById('sizeVal').textContent=this.value" style="width:52%; padding:0;" />
-          <input id="artAngle" type="range" min="-180" max="180" step="5" value="0" oninput="document.getElementById('angleVal').textContent=this.value" style="width:44%; padding:0;" />
+          <input id="cutoutTol" type="range" min="10" max="95" step="2" value="38" oninput="document.getElementById('tolVal').textContent=this.value; renderArtPreview();" style="width:48%; padding:0;" />
+          <input id="artSat" type="range" min="80" max="160" step="5" value="115" oninput="document.getElementById('satVal').textContent=this.value; renderArtPreview();" style="width:48%; padding:0;" />
         </div>
       </div>
     </div>
 
     <div class="row" style="margin-top:10px; justify-content:space-between;">
-      <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
-        <input id="autoPrep" type="checkbox" checked style="width:auto;" /> 打印前自动清污除锈该车面
-      </label>
       <div style="font-size:12px; color:var(--muted);">
-        透明度 <input id="artOpacity" type="range" min="20" max="100" value="100" style="width:90px; vertical-align:middle; padding:0;" />
+        尺寸 <span id="sizeVal">1.4</span>m <input id="artSize" type="range" min="0.3" max="3.5" step="0.1" value="1.4" oninput="document.getElementById('sizeVal').textContent=this.value" style="width:95px; vertical-align:middle; padding:0;" />
+        旋转 <span id="angleVal">0</span>° <input id="artAngle" type="range" min="-180" max="180" step="5" value="0" oninput="document.getElementById('angleVal').textContent=this.value" style="width:85px; vertical-align:middle; padding:0;" />
+      </div>
+      <div style="font-size:12px; color:var(--muted); display:flex; align-items:center; gap:10px;">
+        <label style="display:flex; align-items:center; gap:4px; margin:0; cursor:pointer;">
+          <input id="autoPrep" type="checkbox" checked style="width:auto;" /> 清污除锈
+        </label>
+        透明度 <input id="artOpacity" type="range" min="20" max="100" value="100" style="width:72px; vertical-align:middle; padding:0;" />
       </div>
     </div>
 
@@ -435,11 +440,108 @@ function renderArtPreview() {
   const d = imgData.data;
 
   const cutout = document.getElementById('cutoutMode').value;
-  if (cutout === 'white' || cutout === 'black') {
+  const tol = parseFloat(document.getElementById('cutoutTol').value) || 38;
+  const sat = (parseFloat(document.getElementById('artSat').value) || 115) / 100.0;
+
+  if (cutout === 'auto') {
+    // Smart edge-seeded BFS flood-fill cutout: detects border background color(s) & only removes exterior background
+    const visited = new Uint8Array(w * h);
+    const bgMask = new Uint8Array(w * h);
+    const queue = new Int32Array(w * h);
+    let head = 0, tail = 0;
+
+    // Sample corner colors as reference seeds
+    const seeds = [];
+    const samplePts = [[0,0],[w-1,0],[0,h-1],[w-1,h-1],[Math.floor(w/2),0],[Math.floor(w/2),h-1],[0,Math.floor(h/2)],[w-1,Math.floor(h/2)]];
+    for (const [sx, sy] of samplePts) {
+      const i = (sy * w + sx) * 4;
+      if (d[i + 3] > 20) seeds.push([d[i], d[i+1], d[i+2]]);
+    }
+
+    const isBgColor = (r, g, b) => {
+      for (let k = 0; k < seeds.length; k++) {
+        const dr = r - seeds[k][0], dg = g - seeds[k][1], db = b - seeds[k][2];
+        if (Math.sqrt(dr*dr*0.30 + dg*dg*0.59 + db*db*0.11) <= tol) return true;
+      }
+      return false;
+    };
+
+    const tryPush = (x, y) => {
+      const p = y * w + x;
+      if (visited[p]) return;
+      const i = p * 4;
+      if (d[i + 3] < 20 || isBgColor(d[i], d[i+1], d[i+2])) {
+        visited[p] = 1;
+        bgMask[p] = 1;
+        queue[tail++] = p;
+      }
+    };
+
+    for (let x = 0; x < w; x++) { tryPush(x, 0); tryPush(x, h - 1); }
+    for (let y = 0; y < h; y++) { tryPush(0, y); tryPush(w - 1, y); }
+
+    const stepTol = tol * 0.75;
+    while (head < tail) {
+      const p = queue[head++];
+      const x = p % w, y = (p - x) / w;
+      const pi = p * 4;
+      const pr = d[pi], pg = d[pi+1], pb = d[pi+2];
+      const nbs = [[x-1,y],[x+1,y],[x,y-1],[x,y+1]];
+      for (let k = 0; k < 4; k++) {
+        const nx = nbs[k][0], ny = nbs[k][1];
+        if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+        const np = ny * w + nx;
+        if (visited[np]) continue;
+        const ni = np * 4;
+        if (d[ni + 3] < 20) {
+          visited[np] = 1; bgMask[np] = 1; queue[tail++] = np;
+          continue;
+        }
+        const nr = d[ni], ng = d[ni+1], nb = d[ni+2];
+        const dr = nr - pr, dg = ng - pg, db = nb - pb;
+        const localDist = Math.sqrt(dr*dr*0.30 + dg*dg*0.59 + db*db*0.11);
+        if (isBgColor(nr, ng, nb) || localDist <= stepTol * 0.45) {
+          visited[np] = 1; bgMask[np] = 1; queue[tail++] = np;
+        }
+      }
+    }
+
+    // Apply transparent mask + 1px soft edge feather
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const p = y * w + x;
+        const i = p * 4;
+        if (bgMask[p]) {
+          d[i + 3] = 0;
+        } else {
+          let bgN = 0;
+          if (x > 0 && bgMask[p - 1]) bgN++;
+          if (x < w - 1 && bgMask[p + 1]) bgN++;
+          if (y > 0 && bgMask[p - w]) bgN++;
+          if (y < h - 1 && bgMask[p + w]) bgN++;
+          if (bgN >= 2) d[i + 3] = Math.round(d[i + 3] * 0.55);
+        }
+      }
+    }
+  } else if (cutout === 'white' || cutout === 'black') {
+    const wThr = Math.max(150, 255 - tol);
+    const bThr = Math.min(100, tol);
     for (let i = 0; i < d.length; i += 4) {
       const r = d[i], g = d[i + 1], b = d[i + 2];
-      if (cutout === 'white' && r > 235 && g > 235 && b > 235) d[i + 3] = 0;
-      else if (cutout === 'black' && r < 22 && g < 22 && b < 22) d[i + 3] = 0;
+      if (cutout === 'white' && r >= wThr && g >= wThr && b >= wThr) d[i + 3] = 0;
+      else if (cutout === 'black' && r <= bThr && g <= bThr && b <= bThr) d[i + 3] = 0;
+    }
+  }
+
+  // Optional saturation boost so colors stay vivid under HDRP sunlight
+  if (Math.abs(sat - 1.0) > 0.01) {
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 10) continue;
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+      d[i]     = Math.max(0, Math.min(255, Math.round(gray + (r - gray) * sat)));
+      d[i + 1] = Math.max(0, Math.min(255, Math.round(gray + (g - gray) * sat)));
+      d[i + 2] = Math.max(0, Math.min(255, Math.round(gray + (b - gray) * sat)));
     }
   }
 

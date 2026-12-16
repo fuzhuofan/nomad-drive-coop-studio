@@ -529,21 +529,22 @@ namespace NomadCoopTool
             _decal.Scale = scale;
             _decal.Radius = 0.5f;
             _decal.Hardness = 100f;
-            _decal.NormalFront = 0.25f;
-            _decal.NormalBack = 0f;
-            _decal.NormalFade = 0.2f;
+            // IMPORTANT: In PaintIn3D, NormalFront is the front-face opacity multiplier (must be 1.0f for 100% vivid color!)
+            _decal.NormalFront = 1.0f;
+            _decal.NormalBack = 0.0f;
+            _decal.NormalFade = 0.05f;
             _decal.Angle = 0f;
             _decal.Shape = null;
 
-            // Pass 1: Paint Mask
+            // Pass 1: Paint Mask (matches PaintSprayCore.MaskSphere: Additive on Red channel!)
             _decal.Group = new CwGroup(_poseSurface.PaintMaskGroupIndex);
-            _decal.BlendMode = CwBlendMode.AlphaBlend(Vector4.one);
+            _decal.BlendMode = CwBlendMode.Additive(new Vector4(1f, 0f, 0f, 0f));
             _decal.Texture = mask;
             _decal.Color = Color.white;
-            _decal.Opacity = _opacity;
+            _decal.Opacity = 1.0f;
             _decal.HandleHitPoint(isPreview, 0, 1f, 0, _posePoint, rot);
 
-            // Pass 2: Paint Color
+            // Pass 2: Paint Color (100% full-strength AlphaBlend onto PaintColor texture)
             _decal.Group = new CwGroup(_poseSurface.PaintColorGroupIndex);
             _decal.BlendMode = CwBlendMode.AlphaBlend(Vector4.one);
             _decal.Texture = art;
