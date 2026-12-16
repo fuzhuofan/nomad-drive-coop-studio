@@ -1,0 +1,23 @@
+﻿{
+    "hostBindPort":  7777,
+    "maxPlayers":  2,
+    "overlayToggleKey":  "F8",
+    "continueSlotId":  "",
+    "kcpTimeoutMs":  15000,
+    "worldName":  "Nomad Coop V1",
+    "reconnectBaseDelaySec":  3,
+    "enablePreflightProbe":  true,
+    "tickRate":  30,
+    "joinAddress":  "",
+    "kcpIntervalMs":  10,
+    "roomPassword":  "",
+    "mode":  "manual",
+    "autoReconnect":  true,
+    "reconnectMaxAttempts":  5,
+    "transport":  "KCP",
+    "showOverlayOnStart":  false,
+    "worldSeed":  0,
+    "joinPort":  7777,
+    "useSaveSandbox":  true,
+    "sandboxSaveDir":  "D:\\NomadDrive_CoopBackups\\sandbox_saves\\EvilSave"
+}

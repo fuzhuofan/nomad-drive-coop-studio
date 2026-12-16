@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Nomad Drive 极速双人联机控制台</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --card: #161b22;
+    --card2: #1c2330;
+    --border: #2d3646;
+    --text: #f0f6fc;
+    --muted: #8b949e;
+    --green: #10b981;
+    --green-h: #059669;
+    --blue: #3b82f6;
+    --blue-h: #2563eb;
+    --amber: #f59e0b;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+    background: radial-gradient(circle at top, #172033 0%, var(--bg) 60%);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 28px 16px 40px;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; }
+  .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+  .title { font-size: 22px; font-weight: 700; letter-spacing: .3px; }
+  .subtitle { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    background: rgba(16,185,129,.12); color: var(--green); border: 1px solid rgba(16,185,129,.3);
+  }
+  .pill.warn { background: rgba(245,158,11,.12); color: var(--amber); border-color: rgba(245,158,11,.35); }
+  .pill.err  { background: rgba(239,68,68,.12); color: var(--red); border-color: rgba(239,68,68,.35); }
+
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 14px; padding: 18px 20px; margin-bottom: 14px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.32);
+  }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 180px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  input, select {
+    width: 100%; padding: 10px 12px; border-radius: 9px;
+    border: 1px solid var(--border); background: #0f141c; color: var(--text);
+    font-size: 14px; outline: none; transition: border-color .15s;
+  }
+  input:focus, select:focus { border-color: var(--blue); }
+  .mono { font-family: Consolas, "Cascadia Mono", monospace; }
+
+  .btn {
+    border: none; border-radius: 9px; padding: 10px 16px; font-size: 14px; font-weight: 600;
+    cursor: pointer; color: #fff; background: #2b3547; transition: .15s; white-space: nowrap;
+  }
+  .btn:hover { filter: brightness(1.12); }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .btn-green { background: var(--green); }
+  .btn-blue  { background: var(--blue); }
+  .btn-amber { background: #b45309; }
+  .btn-red   { background: #991b1b; }
+  .btn-lg { width: 100%; padding: 14px 18px; font-size: 16px; border-radius: 11px; margin-top: 14px; }
+
+  .tabs { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .tab {
+    padding: 12px 8px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--card); color: var(--muted); font-size: 14px; font-weight: 700;
+    cursor: pointer; text-align: center; transition: .15s;
+  }
+  .tab.active-host   { background: rgba(16,185,129,.14); color: #fff; border-color: var(--green); }
+  .tab.active-join   { background: rgba(59,130,246,.14); color: #fff; border-color: var(--blue); }
+  .tab.active-studio { background: rgba(168,85,247,.16); color: #fff; border-color: #a855f7; }
+  .btn-purple { background: #9333ea; }
+  .care-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px; }
+  .care-btn { padding: 12px 6px; border-radius: 10px; font-size: 13px; font-weight: 700; border: 1px solid var(--border); background: var(--card2); color: #fff; cursor: pointer; transition: .15s; }
+  .care-btn:hover { border-color: #a855f7; background: rgba(168,85,247,.16); }
+  .swatches { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .swatch { width: 24px; height: 24px; border-radius: 6px; border: 2px solid rgba(255,255,255,.22); cursor: pointer; transition: transform .12s; }
+  .swatch:hover { transform: scale(1.18); border-color: #fff; }
+  .preview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .preview-box { background: repeating-conic-gradient(#1f2633 0% 25%, #151a24 0% 50%) 50% / 16px 16px; border: 1px solid var(--border); border-radius: 10px; padding: 8px; text-align: center; }
+  .preview-box canvas { max-width: 100%; max-height: 210px; border-radius: 6px; }
+  .preview-title { font-size: 11.5px; color: var(--muted); margin-bottom: 6px; }
+
+  .probe-box {
+    margin-top: 12px; padding: 11px 13px; border-radius: 9px; font-size: 13px;
+    background: #0f141c; border: 1px solid var(--border); color: var(--muted); line-height: 1.5;
+  }
+  .probe-box.ok  { border-color: rgba(16,185,129,.5); color: #6ee7b7; background: rgba(16,185,129,.08); }
+  .probe-box.err { border-color: rgba(239,68,68,.5); color: #fca5a5; background: rgba(239,68,68,.08); }
+
+  .toolbar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .toolbar .btn { padding: 9px 8px; font-size: 12.5px; background: var(--card2); border: 1px solid var(--border); }
+
+  details { margin-top: 12px; }
+  summary { cursor: pointer; font-size: 13px; color: var(--muted); user-select: none; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+
+  .status-bar {
+    margin-top: 14px; padding: 11px 14px; border-radius: 10px;
+    background: #0b0f15; border: 1px solid var(--border);
+    font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  }
+  .log-box {
+    margin-top: 10px; padding: 10px 12px; border-radius: 9px;
+    background: #090c11; border: 1px solid var(--border);
+    font-family: Consolas, monospace; font-size: 12px; color: #94a3b8;
+    max-height: 160px; overflow-y: auto; white-space: pre-wrap; display: none;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div>
+      <div class="title">Nomad Drive 双人极速联机</div>
+      <div class="subtitle">外部独立网页控制台 · 复用原生 KCP 低延迟直连 · 零修改游戏主程序</div>
+    </div>
+    <span id="guardPill" class="pill">🛡 存档沙盒保护中</span>
+  </div>
+
+  <!-- Step 0: Game Path & One-Click Bridge Deploy -->
+  <div class="card">
+    <label>步骤 1 · 本地游戏目录（主机与好友各自选中自己电脑上的 Nomad Drive 文件夹）</label>
+    <div class="row">
+      <div class="grow"><input id="gameDir" class="mono" placeholder="例如 D:\steam\steamapps\common\Nomad Drive" /></div>
+      <button class="btn" onclick="browseDir()">📁 选择目录</button>
+      <button id="deployBtn" class="btn btn-amber" onclick="deployBridge()">⚡ 一键注入联机组件</button>
+    </div>
+    <div class="row" style="margin-top:10px; justify-content:space-between;">
+      <span id="bridgeStatus" class="pill warn">检测中...</span>
+      <span id="backupStatus" style="font-size:12px; color:var(--muted);">存档备份检测中...</span>
+    </div>
+  </div>
+
+  <!-- Role Switch -->
+  <div class="tabs">
+    <div id="tabHost" class="tab active-host" onclick="setTab('host')">🚀 我是主机 · 建房</div>
+    <div id="tabJoin" class="tab" onclick="setTab('join')">🎮 我是好友 · 加入</div>
+    <div id="tabStudio" class="tab" onclick="setTab('studio')">🎨 主机车库 · 涂装洗车</div>
+  </div>
+
+  <!-- Host Card -->
+  <div id="hostCard" class="card">
+    <label>步骤 2 · 发给好友的连接地址（远程联机请选带「虚拟局域网」的 IP，如 26.x / 100.x）</label>
+    <div class="row">
+      <div class="grow"><select id="hostIpSelect" class="mono"></select></div>
+      <button class="btn" onclick="copyHostAddr()">📋 复制地址</button>
+    </div>
+
+    <div class="grid2">
+      <div>
+        <label>选择存档（运行在沙盒副本中，原存档绝对安全）</label>
+        <select id="slotSelect" onchange="onSlotChange()"></select>
+      </div>
+      <div>
+        <label>新建世界名称</label>
+        <input id="worldName" value="Nomad Coop V1" />
+      </div>
+    </div>
+
+    <button class="btn btn-green btn-lg" onclick="startHost()">🚀 一键创建房间并启动游戏</button>
+  </div>
+
+  <!-- Join Card -->
+  <div id="joinCard" class="card" style="display:none;">
+    <label>步骤 2 · 粘贴主机发来的地址（支持 IP:端口，例如 26.x.x.x:7777）</label>
+    <div class="row">
+      <div class="grow"><input id="joinAddr" class="mono" placeholder="例如 26.12.34.56:7777" /></div>
+      <button id="probeBtn" class="btn" onclick="probeHost()">🔍 2秒测速连通</button>
+    </div>
+    <div id="probeBox" class="probe-box">提示：点「2秒测速连通」可立即检查延迟、防火墙和双方版本是否一致。</div>
+
+    <button class="btn btn-blue btn-lg" onclick="startJoin()">🎮 一键加入房间并启动游戏</button>
+  </div>
+
+  <!-- Host Vehicle Studio Card -->
+  <div id="studioCard" class="card" style="display:none;">
+    <div style="font-size:14px; font-weight:700; margin-bottom:6px;">🔧 一键汽车养护（仅主机可用 · 自动同步给好友）</div>
+    <div style="font-size:12px; color:var(--muted);">靠近房车或准星对准车身，点击即可对整车所有表面生效：</div>
+    <div class="care-grid">
+      <button class="care-btn" onclick="studioCare('wash')">💧 一键清洗</button>
+      <button class="care-btn" onclick="studioCare('sand')">⚙ 一键打磨</button>
+      <button class="care-btn" onclick="studioCare('polish')">✨ 一键抛光</button>
+      <button class="care-btn" style="border-color:rgba(16,185,129,.5);" onclick="studioCare('full_restore')">🌟 一键精修</button>
+    </div>
+
+    <div style="margin-top:12px;">
+      <div class="row" style="justify-content:space-between;">
+        <label style="margin:0;">🎨 一键全车喷底色（点击下方游戏内置喷漆色块）</label>
+        <span id="palSourceTag" style="font-size:11.5px; color:var(--muted);">加载色板中...</span>
+      </div>
+      <div id="paletteSwatches" class="swatches"></div>
+    </div>
+
+    <hr style="border:none; border-top:1px solid var(--border); margin:16px 0;" />
+
+    <div style="font-size:14px; font-weight:700; margin-bottom:6px;">🖨 房车涂装图案投影打印（上传图片 → 已有色彩量化 → 准星一键印）</div>
+    <div class="row">
+      <div class="grow">
+        <input id="artFileInput" type="file" accept="image/*" onchange="onArtFileSelected(event)" />
+      </div>
+      <select id="colorMode" style="width:215px;" onchange="renderArtPreview()">
+        <option value="dither">🎨 已有色彩 · 抖动平滑(推荐)</option>
+        <option value="nearest">🎨 已有色彩 · 纯色色块</option>
+        <option value="full">🌈 原图全彩直出</option>
+      </select>
+    </div>
+
+    <div class="grid2">
+      <div>
+        <label>透明背景抠图（画贴纸/Logo 很实用）</label>
+        <select id="cutoutMode" onchange="renderArtPreview()">
+          <option value="none">不抠图（保留原图透明通道）</option>
+          <option value="white">自动抠除纯白背景</option>
+          <option value="black">自动抠除纯黑背景</option>
+        </select>
+      </div>
+      <div>
+        <label>图案宽度尺寸：<span id="sizeVal">1.2</span> 米 | 旋转：<span id="angleVal">0</span>°</label>
+        <div class="row">
+          <input id="artSize" type="range" min="0.3" max="3.5" step="0.1" value="1.2" oninput="document.getElementById('sizeVal').textContent=this.value" style="width:52%; padding:0;" />
+          <input id="artAngle" type="range" min="-180" max="180" step="5" value="0" oninput="document.getElementById('angleVal').textContent=this.value" style="width:44%; padding:0;" />
+        </div>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:10px; justify-content:space-between;">
+      <label style="display:flex; align-items:center; gap:6px; margin:0; cursor:pointer;">
+        <input id="autoPrep" type="checkbox" checked style="width:auto;" /> 打印前自动清污除锈该车面
+      </label>
+      <div style="font-size:12px; color:var(--muted);">
+        透明度 <input id="artOpacity" type="range" min="20" max="100" value="100" style="width:90px; vertical-align:middle; padding:0;" />
+      </div>
+    </div>
+
+    <div class="preview-grid">
+      <div class="preview-box">
+        <div class="preview-title">原图预览</div>
+        <canvas id="srcCanvas" width="256" height="256"></canvas>
+      </div>
+      <div class="preview-box">
+        <div class="preview-title">实际打印效果（已按色板转换）</div>
+        <canvas id="outCanvas" width="256" height="256"></canvas>
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:14px;">
+      <button class="btn btn-purple grow" style="padding:13px;" onclick="sendArtToGame('toggle_preview')">🎯 发送并开启游戏内 3D 痛车实时贴膜预览</button>
+      <button class="btn btn-amber" style="padding:13px;" onclick="studioCare('undo')">↩ 撤回上一步</button>
+    </div>
+    <div id="studioFeedback" class="probe-box" style="margin-top:10px;">
+      <b>3D 痛车定位玩法（所见即所得，不怕印坏）：</b><br/>
+      1) 上传图片点紫色按钮（或在游戏里按 <b>F9</b>）→ 图案会实时贴在 3D 房车车身上预览！<br/>
+      2) <b>滚轮 / [ ]</b> 缩放 · <b>Q/E</b> 旋转 · <b>F</b> 左右镜像（两侧对称痛车神器）· <b>T</b> 锁定位置后退绕车看整体效果 + 方向键 <b>↑↓←→</b> 毫米微调！<br/>
+      3) 满意按 <b>Enter</b> 确认印上并同步好友；印歪了随时按 <b>Backspace / Ctrl+Z</b> 秒撤回（支持连续撤回 10 步）！
+    </div>
+  </div>
+
+  <!-- Quick Tools & Settings -->
+  <div class="card">
+    <div class="toolbar">
+      <button class="btn" onclick="addFirewall()">🛡 放行防火墙</button>
+      <button class="btn" onclick="backupNow()">💾 备份校验存档</button>
+      <button class="btn" onclick="restoreSaves()">♻ 恢复存档</button>
+      <button class="btn" onclick="uninstallMod()">🗑 卸载还原纯净</button>
+    </div>
+
+    <details>
+      <summary style="margin-top:12px;">⚙ 高级网络与存档设置（默认已调至最低延迟 KCP 30Hz，通常无需改动）</summary>
+      <div class="grid2">
+        <div>
+          <label>传输协议</label>
+          <select id="cfgTransport">
+            <option value="KCP">KCP (UDP 超低延迟 · 推荐)</option>
+            <option value="Telepathy">Telepathy (TCP 稳定回退)</option>
+          </select>
+        </div>
+        <div>
+          <label>端口 / TickRate(Hz)</label>
+          <div class="row">
+            <input id="cfgPort" type="number" value="7777" style="width:50%;" />
+            <input id="cfgTick" type="number" value="30" style="width:45%;" />
+          </div>
+        </div>
+        <div>
+          <label>房间密码（可留空）</label>
+          <input id="cfgPwd" placeholder="不填则无密码" />
+        </div>
+        <div>
+          <label>存档保护模式</label>
+          <select id="cfgSandbox">
+            <option value="true">开启沙盒隔离（推荐，原存档零写入）</option>
+            <option value="false">关闭（直接读写原存档）</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn" style="margin-top:12px;" onclick="saveSettings()">保存高级设置</button>
+    </details>
+
+    <div class="status-bar">
+      <span id="statusText">就绪：2–3 步即可开始低延迟联机。</span>
+      <button class="btn" style="padding:5px 10px; font-size:12px;" onclick="toggleLogs()">查看日志</button>
+    </div>
+    <div id="logBox" class="log-box"></div>
+  </div>
+</div>
+
+<script>
+let currentState = null;
+
+async function api(path, body) {
+  const opt = body !== undefined
+    ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+    : { method: 'GET' };
+  const r = await fetch(path, opt);
+  return await r.json();
+}
+
+function setStatus(msg) {
+  document.getElementById('statusText').textContent = msg;
+}
+
+function setTab(role) {
+  const isHost = role === 'host';
+  const isJoin = role === 'join';
+  const isStudio = role === 'studio';
+  document.getElementById('hostCard').style.display = isHost ? 'block' : 'none';
+  document.getElementById('joinCard').style.display = isJoin ? 'block' : 'none';
+  document.getElementById('studioCard').style.display = isStudio ? 'block' : 'none';
+  document.getElementById('tabHost').className = 'tab' + (isHost ? ' active-host' : '');
+  document.getElementById('tabJoin').className = 'tab' + (isJoin ? ' active-join' : '');
+  document.getElementById('tabStudio').className = 'tab' + (isStudio ? ' active-studio' : '');
+  if (isStudio) loadStudioPalette();
+}
+
+// ---------------- Host Vehicle Studio ----------------
+let gamePalette = [];
+let loadedArtImg = null;
+
+async function loadStudioPalette() {
+  try {
+    const r = await api('/api/studio/palette');
+    gamePalette = r.colors || [];
+    document.getElementById('palSourceTag').textContent = r.source === 'game'
+      ? `✓ 已读取游戏实时色板 (${gamePalette.length} 色)`
+      : `预设色板 (${gamePalette.length} 色，进游戏后自动同步实机色板)`;
+    const wrap = document.getElementById('paletteSwatches');
+    wrap.innerHTML = '';
+    gamePalette.forEach(c => {
+      const d = document.createElement('div');
+      d.className = 'swatch';
+      d.style.background = c.hex;
+      d.title = `${c.name} (${c.hex}) — 点击一键全车喷此底色`;
+      d.onclick = () => studioBasePaint(c.hex, c.name);
+      wrap.appendChild(d);
+    });
+    if (loadedArtImg) renderArtPreview();
+  } catch (e) {}
+}
+
+function setStudioMsg(ok, msg) {
+  const box = document.getElementById('studioFeedback');
+  box.className = 'probe-box ' + (ok ? 'ok' : 'err');
+  box.textContent = msg;
+  setStatus(msg);
+}
+
+async function studioCare(action) {
+  setStudioMsg(true, '正在向主机游戏发送车辆养护指令...');
+  const r = await api('/api/studio/action', { action });
+  setStudioMsg(r.ok, r.message);
+}
+
+async function studioBasePaint(hex, name) {
+  if (!confirm(`确认将附近车辆整车喷涂为底色「${name} (${hex})」？（会先自动清污除锈并同步给好友）`)) return;
+  setStudioMsg(true, `正在一键全车喷底色 ${name}...`);
+  const r = await api('/api/studio/action', { action: 'base_paint', solidColorHex: hex });
+  setStudioMsg(r.ok, r.message);
+}
+
+function onArtFileSelected(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      loadedArtImg = img;
+      renderArtPreview();
+      setStudioMsg(true, `已加载图案 (${img.width}×${img.height})，可调节模式与大小后发送到游戏按 F9 打印！`);
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function findNearestColor(r, g, b, pal) {
+  let best = pal[0], bestD = 1e12;
+  for (let i = 0; i < pal.length; i++) {
+    const c = pal[i];
+    const dr = r - c.r, dg = g - c.g, db = b - c.b;
+    const d = dr * dr * 0.30 + dg * dg * 0.59 + db * db * 0.11;
+    if (d < bestD) { bestD = d; best = c; }
+  }
+  return best;
+}
+
+function renderArtPreview() {
+  if (!loadedArtImg) return;
+  const maxDim = 512;
+  let w = loadedArtImg.width, h = loadedArtImg.height;
+  if (w > maxDim || h > maxDim) {
+    const s = maxDim / Math.max(w, h);
+    w = Math.max(1, Math.round(w * s));
+    h = Math.max(1, Math.round(h * s));
+  }
+
+  const srcC = document.getElementById('srcCanvas');
+  srcC.width = w; srcC.height = h;
+  const sctx = srcC.getContext('2d');
+  sctx.clearRect(0, 0, w, h);
+  sctx.drawImage(loadedArtImg, 0, 0, w, h);
+
+  const outC = document.getElementById('outCanvas');
+  outC.width = w; outC.height = h;
+  const octx = outC.getContext('2d');
+  const imgData = sctx.getImageData(0, 0, w, h);
+  const d = imgData.data;
+
+  const cutout = document.getElementById('cutoutMode').value;
+  if (cutout === 'white' || cutout === 'black') {
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      if (cutout === 'white' && r > 235 && g > 235 && b > 235) d[i + 3] = 0;
+      else if (cutout === 'black' && r < 22 && g < 22 && b < 22) d[i + 3] = 0;
+    }
+  }
+
+  const mode = document.getElementById('colorMode').value;
+  if (mode !== 'full' && gamePalette.length > 0) {
+    if (mode === 'nearest') {
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 20) continue;
+        const nc = findNearestColor(d[i], d[i + 1], d[i + 2], gamePalette);
+        d[i] = nc.r; d[i + 1] = nc.g; d[i + 2] = nc.b;
+      }
+    } else {
+      // Floyd-Steinberg dithering mapped to in-game SprayPaintPalette
+      const buf = new Float32Array(d.length);
+      for (let i = 0; i < d.length; i++) buf[i] = d[i];
+      const spread = (x, y, er, eg, eb, f) => {
+        if (x < 0 || x >= w || y < 0 || y >= h) return;
+        const idx = (y * w + x) * 4;
+        if (buf[idx + 3] < 20) return;
+        buf[idx]     = Math.max(0, Math.min(255, buf[idx]     + er * f));
+        buf[idx + 1] = Math.max(0, Math.min(255, buf[idx + 1] + eg * f));
+        buf[idx + 2] = Math.max(0, Math.min(255, buf[idx + 2] + eb * f));
+      };
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const idx = (y * w + x) * 4;
+          if (buf[idx + 3] < 20) continue;
+          const or = buf[idx], og = buf[idx + 1], ob = buf[idx + 2];
+          const nc = findNearestColor(or, og, ob, gamePalette);
+          d[idx] = nc.r; d[idx + 1] = nc.g; d[idx + 2] = nc.b;
+          const er = or - nc.r, eg = og - nc.g, eb = ob - nc.b;
+          spread(x + 1, y,     er, eg, eb, 7 / 16);
+          spread(x - 1, y + 1, er, eg, eb, 3 / 16);
+          spread(x,     y + 1, er, eg, eb, 5 / 16);
+          spread(x + 1, y + 1, er, eg, eb, 1 / 16);
+        }
+      }
+    }
+  }
+  octx.putImageData(imgData, 0, 0);
+}
+
+async function sendArtToGame(action) {
+  if (!loadedArtImg) {
+    setStudioMsg(false, '请先点击上方按钮上传一张图片！');
+    return;
+  }
+  const outC = document.getElementById('outCanvas');
+  const b64 = outC.toDataURL('image/png');
+  const size = parseFloat(document.getElementById('artSize').value) || 1.4;
+  const angle = parseFloat(document.getElementById('artAngle').value) || 0;
+  const opacity = (parseInt(document.getElementById('artOpacity').value, 10) || 100) / 100.0;
+  const autoPrep = document.getElementById('autoPrep').checked;
+
+  setStudioMsg(true, '正在同步图案到游戏并开启 3D 实时贴膜预览...');
+  const r = await api('/api/studio/upload_print', {
+    imageBase64: b64, size, angle, opacity, autoPrep, action
+  });
+  setStudioMsg(r.ok, r.message);
+}
+
+async function refreshState() {
+  try {
+    const s = await api('/api/state');
+    currentState = s;
+    const gd = document.getElementById('gameDir');
+    if (!gd.value || gd.value !== s.gameDir) gd.value = s.gameDir || '';
+
+    const bs = document.getElementById('bridgeStatus');
+    const db = document.getElementById('deployBtn');
+    if (s.bridgeInstalled) {
+      bs.className = 'pill';
+      bs.textContent = '✓ 联机组件已就绪（零修改主程序）';
+      db.textContent = '🔄 重新注入/更新';
+      db.className = 'btn';
+    } else if (!s.gameExeFound) {
+      bs.className = 'pill err';
+      bs.textContent = '✗ 未检测到 Nomad Drive.exe，请选择正确游戏目录';
+      db.textContent = '⚡ 一键注入联机组件';
+      db.className = 'btn btn-amber';
+    } else {
+      bs.className = 'pill warn';
+      bs.textContent = '⚠ 尚未注入联机加载器，点右侧按钮一键完成';
+      db.textContent = '⚡ 一键注入联机组件';
+      db.className = 'btn btn-amber';
+    }
+
+    document.getElementById('backupStatus').textContent = s.hasBackup
+      ? `✓ 已有独立存档备份 (${s.latestBackupName})`
+      : '⚠ 尚未创建存档备份（注入时将自动备份）';
+
+    const gp = document.getElementById('guardPill');
+    if (s.config.useSaveSandbox) {
+      gp.className = 'pill';
+      gp.textContent = `🛡 沙盒保护 · ${s.config.transport} :${s.config.hostBindPort} · ${s.config.tickRate}Hz`;
+    } else {
+      gp.className = 'pill warn';
+      gp.textContent = `⚠ 沙盒关闭 · ${s.config.transport} :${s.config.hostBindPort}`;
+    }
+
+    // IPs
+    const ipSel = document.getElementById('hostIpSelect');
+    const prevIp = ipSel.value;
+    ipSel.innerHTML = '';
+    (s.localIps || []).forEach(item => {
+      const o = document.createElement('option');
+      o.value = item.addr;
+      o.textContent = item.label;
+      ipSel.appendChild(o);
+    });
+    if (prevIp) ipSel.value = prevIp;
+
+    // Slots
+    const slotSel = document.getElementById('slotSelect');
+    const prevSlot = slotSel.value;
+    slotSel.innerHTML = '<option value="">✨ 新建联机世界</option>';
+    (s.sandboxSlots || []).forEach(sl => {
+      const o = document.createElement('option');
+      o.value = sl.slotId;
+      o.textContent = `📂 ${sl.displayName} (${sl.lastSaved})`;
+      slotSel.appendChild(o);
+    });
+    if (prevSlot) slotSel.value = prevSlot;
+
+    // Fill inputs once
+    if (!window._inited) {
+      window._inited = true;
+      document.getElementById('worldName').value = s.config.worldName || 'Nomad Coop V1';
+      if (s.config.joinAddress && s.config.joinAddress !== '127.0.0.1') {
+        document.getElementById('joinAddr').value = `${s.config.joinAddress}:${s.config.joinPort}`;
+      }
+      document.getElementById('cfgTransport').value = s.config.transport || 'KCP';
+      document.getElementById('cfgPort').value = s.config.hostBindPort || 7777;
+      document.getElementById('cfgTick').value = s.config.tickRate || 30;
+      document.getElementById('cfgPwd').value = s.config.roomPassword || '';
+      document.getElementById('cfgSandbox').value = String(!!s.config.useSaveSandbox);
+    }
+
+    if (s.lastLogHint) setStatus(s.lastLogHint);
+  } catch (e) {
+    setStatus('本地控制台连接中断，请保持命令行窗口开启。');
+  }
+}
+
+function onSlotChange() {
+  document.getElementById('worldName').disabled = !!document.getElementById('slotSelect').value;
+}
+
+async function browseDir() {
+  setStatus('正在打开系统文件夹选择器...');
+  const r = await api('/api/browse', {});
+  if (r.ok && r.gameDir) {
+    document.getElementById('gameDir').value = r.gameDir;
+    setStatus('已选择目录: ' + r.gameDir);
+    await refreshState();
+  } else if (r.message) {
+    setStatus(r.message);
+  }
+}
+
+async function deployBridge() {
+  const dir = document.getElementById('gameDir').value.trim();
+  setStatus('正在一键注入 Doorstop 联机加载器并自动备份存档...');
+  const r = await api('/api/deploy', { gameDir: dir });
+  setStatus(r.message);
+  await refreshState();
+}
+
+async function copyHostAddr() {
+  const addr = document.getElementById('hostIpSelect').value;
+  if (!addr) return;
+  try { await navigator.clipboard.writeText(addr); } catch {
+    const ta = document.createElement('textarea'); ta.value = addr; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+  }
+  setStatus(`已复制 ${addr}，直接粘贴发给好友！`);
+}
+
+async function startHost() {
+  const dir = document.getElementById('gameDir').value.trim();
+  const slotId = document.getElementById('slotSelect').value;
+  const worldName = document.getElementById('worldName').value.trim() || 'Nomad Coop V1';
+  setStatus('正在启动游戏并自动创建低延迟主机房间...');
+  const r = await api('/api/host', { gameDir: dir, slotId, worldName });
+  setStatus(r.message);
+  await refreshState();
+}
+
+async function probeHost() {
+  const raw = document.getElementById('joinAddr').value.trim();
+  const box = document.getElementById('probeBox');
+  box.className = 'probe-box';
+  box.textContent = '正在向主机发送 UDP 握手探测（超时 2.5 秒）...';
+  const r = await api('/api/probe', { address: raw });
+  box.className = 'probe-box ' + (r.ok ? 'ok' : 'err');
+  box.textContent = r.message;
+  return r;
+}
+
+async function startJoin() {
+  const dir = document.getElementById('gameDir').value.trim();
+  const raw = document.getElementById('joinAddr').value.trim();
+  if (!raw) { setStatus('请先粘贴主机发来的 IP:端口 地址！'); return; }
+  const pr = await probeHost();
+  if (!pr.ok) {
+    if (!confirm(pr.message + '\n\n是否仍要忽略预检直接启动游戏尝试连入？')) return;
+  }
+  setStatus('正在启动游戏并自动连入主机...');
+  const r = await api('/api/join', { gameDir: dir, address: raw });
+  setStatus(r.message);
+}
+
+async function saveSettings() {
+  const r = await api('/api/config', {
+    gameDir: document.getElementById('gameDir').value.trim(),
+    transport: document.getElementById('cfgTransport').value,
+    port: parseInt(document.getElementById('cfgPort').value, 10) || 7777,
+    tickRate: parseInt(document.getElementById('cfgTick').value, 10) || 30,
+    roomPassword: document.getElementById('cfgPwd').value || '',
+    useSaveSandbox: document.getElementById('cfgSandbox').value === 'true'
+  });
+  setStatus(r.message);
+  await refreshState();
+}
+
+async function addFirewall() {
+  setStatus('正在请求管理员权限放行防火墙端口...');
+  const r = await api('/api/firewall', {});
+  setStatus(r.message);
+}
+
+async function backupNow() {
+  setStatus('正在全量备份原始存档并做 SHA-256 校验...');
+  const r = await api('/api/backup', {});
+  setStatus(r.message);
+  await refreshState();
+}
+
+async function restoreSaves() {
+  if (!confirm('确认从最近一次 SHA-256 校验通过的备份恢复沙盒存档副本？（如需恢复到原始目录请运行 scripts\\restore_saves.ps1）')) return;
+  setStatus('正在校验备份并恢复沙盒副本...');
+  const r = await api('/api/restore', { sandboxOnly: true });
+  setStatus(r.message);
+  await refreshState();
+}
+
+async function uninstallMod() {
+  const dir = document.getElementById('gameDir').value.trim();
+  if (!confirm('确认卸载该目录中的联机加载器并还原为 100% 纯净游戏？（原始存档与备份不受影响）')) return;
+  const r = await api('/api/uninstall', { gameDir: dir });
+  setStatus(r.message);
+  await refreshState();
+}
+
+async function toggleLogs() {
+  const box = document.getElementById('logBox');
+  if (box.style.display === 'block') { box.style.display = 'none'; return; }
+  const r = await api('/api/logs');
+  box.textContent = r.logs || '(暂无日志)';
+  box.style.display = 'block';
+  box.scrollTop = box.scrollHeight;
+}
+
+refreshState();
+setInterval(refreshState, 2500);
+</script>
+</body>
+</html>

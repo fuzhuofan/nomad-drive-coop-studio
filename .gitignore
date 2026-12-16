@@ -1,0 +1,26 @@
+# Build outputs
+bin/
+obj/
+dist/
+deps/
+logs/
+commands/
+*.dll
+*.exe
+*.pdb
+*.zip
+
+# Local user config & backups
+config.json
+installed_manifest.json
+doorstop_config.ini
+NomadDrive_CoopBackups/
+NomadDrive_CoopDist/
+
+# Never commit game files or saves
+EvilSave/
+*.dat
+*.assets
+*.resS
+*.resource
+*.log
