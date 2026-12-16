@@ -544,13 +544,42 @@ async function refreshState() {
     const ipSel = document.getElementById('hostIpSelect');
     const prevIp = ipSel.value;
     ipSel.innerHTML = '';
-    (s.localIps || []).forEach(item => {
+    const isDemoMask = location.search.indexOf('demo=1') >= 0;
+    const ipList = isDemoMask
+      ? [{ addr: '26.88.16.10:7777', label: '[推荐·虚拟局域网] 26.88.16.10:7777' }, { addr: '192.168.1.10:7777', label: '[局域网] 192.168.1.10:7777' }]
+      : (s.localIps || []);
+    ipList.forEach(item => {
       const o = document.createElement('option');
       o.value = item.addr;
       o.textContent = item.label;
       ipSel.appendChild(o);
     });
-    if (prevIp) ipSel.value = prevIp;
+    if (prevIp && !isDemoMask) ipSel.value = prevIp;
+    if (isDemoMask && !window._demoInited) {
+      window._demoInited = true;
+      document.getElementById('joinAddr').value = '26.88.16.10:7777';
+      const pb = document.getElementById('probeBox');
+      pb.className = 'probe-box ok';
+      pb.textContent = '✓ 连通正常 (18ms) · 主机在线 (KCP, 30Hz, 1/2人)';
+      if (location.search.indexOf('tab=studio') >= 0) {
+        setTab('studio');
+        setTimeout(() => {
+          const c = document.createElement('canvas'); c.width = 480; c.height = 300;
+          const g = c.getContext('2d');
+          const grd = g.createLinearGradient(0, 0, 480, 300);
+          grd.addColorStop(0, '#DA4B2E'); grd.addColorStop(0.5, '#F09E39'); grd.addColorStop(1, '#8B54D6');
+          g.fillStyle = '#1F336B'; g.fillRect(16, 16, 448, 268);
+          g.fillStyle = grd; g.beginPath(); g.moveTo(45, 160); g.lineTo(140, 34); g.lineTo(435, 55); g.lineTo(405, 260); g.lineTo(95, 270); g.closePath(); g.fill();
+          g.strokeStyle = '#E6C734'; g.lineWidth = 12; g.beginPath(); g.moveTo(65, 230); g.lineTo(420, 95); g.stroke();
+          g.strokeStyle = '#9EDBBD'; g.lineWidth = 7; g.beginPath(); g.moveTo(85, 252); g.lineTo(430, 118); g.stroke();
+          g.fillStyle = '#FFFFFF'; g.font = 'italic bold 42px Impact, sans-serif'; g.fillText('NOMAD ITASHA', 68, 130);
+          g.fillStyle = '#F5DCB0'; g.font = 'bold 22px "Microsoft YaHei UI", sans-serif'; g.fillText('3D 房车痛车工坊 · 16色喷漆直印', 68, 182);
+          const img = new Image();
+          img.onload = () => { loadedArtImg = img; renderArtPreview(); };
+          img.src = c.toDataURL('image/png');
+        }, 350);
+      }
+    }
 
     // Slots
     const slotSel = document.getElementById('slotSelect');
